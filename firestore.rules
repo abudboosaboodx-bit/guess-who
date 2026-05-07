@@ -1,0 +1,82 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 2. Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName']) 
+        && data.displayName is string && data.displayName.size() <= 100;
+    }
+
+    function isValidGame(data) {
+      return data.status in ['waiting', 'selecting', 'playing', 'finished']
+        && data.player1 is string
+        && (data.status == 'waiting' || data.player2 is string)
+        && data.createdAt is timestamp;
+    }
+
+    // PII Isolation: Users can read profiles, but only own private data
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isOwner(userId) && isValidUser(incoming()) 
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'stats', 'updatedAt']);
+    }
+
+    // Games
+    match /games/{gameId} {
+      // 8. Secure List Queries
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && isValidGame(incoming()) && incoming().player1 == request.auth.uid;
+      
+      allow update: if isSignedIn() && (
+        // Action: Join Game
+        (existing().status == 'waiting' && incoming().status == 'selecting' 
+          && incoming().player2 == request.auth.uid 
+          && incoming().diff(existing()).affectedKeys().hasAny(['status', 'player2', 'updatedAt', 'boards']))
+        ||
+        // Action: Select Secret Character
+        (existing().status == 'selecting'
+          && (existing().player1 == request.auth.uid || existing().player2 == request.auth.uid)
+          && incoming().diff(existing()).affectedKeys().hasAny(['status', 'p1Ready', 'p2Ready', 'updatedAt', 'turn', 'p1SecretId', 'p2SecretId']))
+        ||
+        // Action: Play Turn / Flip Boards
+        (existing().status == 'playing' 
+          && (existing().player1 == request.auth.uid || existing().player2 == request.auth.uid)
+          && (incoming().turn != existing().turn || incoming().boards != existing().boards || incoming().status != existing().status)
+          && incoming().diff(existing()).affectedKeys().hasAny(['turn', 'boards', 'updatedAt', 'status', 'winner']))
+      );
+
+      // Private state per player
+      match /private/{uid} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+  }
+}

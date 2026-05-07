@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile data",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "stats": {
+          "type": "object",
+          "properties": {
+            "wins": { "type": "number" },
+            "losses": { "type": "number" }
+          }
+        }
+      }
+    },
+    "Game": {
+      "title": "Guess Who Game",
+      "description": "State of an active game session",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["waiting", "selecting", "playing", "finished"] },
+        "player1": { "type": "string" },
+        "player2": { "type": "string" },
+        "p1Ready": { "type": "boolean" },
+        "p2Ready": { "type": "boolean" },
+        "p1SecretId": { "type": "string" },
+        "p2SecretId": { "type": "string" },
+        "turn": { "type": "string" },
+        "winner": { "type": "string" },
+        "boards": { 
+          "type": "object",
+          "properties": {
+            "p1": { "type": "object" },
+            "p2": { "type": "object" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PrivateState": {
+      "title": "Private Player State",
+      "description": "Secret character and other private data",
+      "type": "object",
+      "properties": {
+        "secretCharId": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User data"
+    },
+    "games/{gameId}": {
+      "schema": "Game",
+      "description": "Game sessions"
+    },
+    "games/{gameId}/private/{userId}": {
+      "schema": "PrivateState",
+      "description": "Private player data like secret characters"
+    }
+  }
+}
